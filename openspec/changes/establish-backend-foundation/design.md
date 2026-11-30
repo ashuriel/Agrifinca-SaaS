@@ -1,0 +1,51 @@
+# Design
+
+## Context
+
+El repositorio parte de una inicialización de OpenSpec. El equipo eligió ASP.NET Core sobre .NET 10 LTS con PostgreSQL para el monolito modular. Este diseño desarrolla las capacidades de [la propuesta](proposal.md) para la primera semana. El DBA es responsable del diseño y la creación de la base de datos. Backend integra la persistencia y verifica los contratos mediante las APIs.
+
+## Goals / Non-Goals
+
+- Establecer puntos de extensión para incorporar módulos al mismo proceso y reutilizar autenticación, autorización, contexto de organización y convenciones HTTP.
+- Definir el contrato de persistencia necesario para que Backend y DBA puedan trabajar en paralelo.
+- Acotar este incremento a una base compartida y al alcance de organización. El almacenamiento dedicado y los permisos específicos de fincas se concretarán cuando sus módulos los necesiten.
+
+## Decisions
+
+### Composición del backend
+
+Usar una aplicación ASP.NET Core con un punto de composición para el registro de servicios y rutas. Agrupar identidad y acceso organizacional en un módulo con contratos explícitos. Centralizar el contexto autorizado de organización, la validación, Problem Details, logging y OpenAPI. Los DTO HTTP mantienen el contrato separado del modelo EF Core.
+
+### Identidad y sesión
+
+La opción propuesta para la primera semana es ASP.NET Core Identity con cookie de sesión y frontend servido bajo el mismo origen en el entorno de integración. Esto permite validar el flujo sin depender de que se aprovisione un proveedor externo. Confirmar con el equipo antes de implementar la autenticación. Un proveedor OIDC gestionado es una alternativa si ya está disponible y el equipo acuerda su integración.
+
+Configurar cookies con HttpOnly, Secure y SameSite, proteger operaciones que modifican estado frente a CSRF y aplicar controles de frecuencia al inicio de sesión. Usar un registro de sesión revocable en servidor y comprobar la vigencia de la sesión y del usuario en cada solicitud protegida. Al cerrar sesión, revocar el registro y retirar la cookie. Para la demostración, aprovisionar cuentas de prueba mediante un mecanismo de desarrollo. La propuesta inicial permite crear organizaciones a cuentas habilitadas autorizadas mediante una política explícita. El creador y su membresía administradora se guardan en la misma transacción.
+
+### Organización y autorización
+
+Listar las organizaciones activas del usuario y usar rutas explícitas como `/api/v1/organizations/{organizationId}/...` para que cada solicitud identifique su contexto. La selección se expresa en la ruta del recurso. Backend valida el identificador, el estado de la organización y la membresía vigente antes de establecer el contexto y resolver permisos. Las políticas revisan los permisos de esa membresía. Usar roles iniciales de administrador y miembro para verificar el contrato. El ámbito de organización acompaña todas las lecturas y escrituras de sus recursos.
+
+Para operaciones protegidas, usar 401 sin sesión, 403 para permisos insuficientes en una organización propia y 404 para una organización inexistente o ajena y para un recurso fuera de la organización autorizada. Registrar cambios de membresía con actor, acción y fecha en la misma transacción que el cambio.
+
+### Contrato de persistencia
+
+Modelar identidad global, sesión, organización, membresía, rol y auditoría de cambios de membresía. Acordar con el DBA tipos, claves, unicidad de membresía por usuario y organización, estados e índices. Las referencias entre recursos de ámbito organizacional deben incluir el identificador de organización en sus restricciones. Backend mantiene las consultas y escrituras acotadas a la organización autorizada. PostgreSQL RLS queda como defensa adicional pendiente de decisión y requeriría pruebas con conexiones reutilizadas.
+
+El DBA prepara el esquema y aprovisiona la base compartida. Backend prepara los mapeos EF Core. Ambos revisan el esquema generado frente al modelo acordado y designan responsables para generar, revisar y ejecutar las migraciones. Mantener una sola secuencia de cambios de esquema mediante migraciones EF Core.
+
+### API y observabilidad
+
+Utilizar rutas REST bajo `/api/v1` y validación nativa de ASP.NET Core. Configurar Problem Details y manejo centralizado de excepciones y respuestas de error, incluidas las generadas por autenticación y autorización. Registrar fallos de forma estructurada con el mismo identificador de correlación de la respuesta. Excluir credenciales y datos de sesión de los logs. Publicar OpenAPI en desarrollo para verificar contratos, requisitos de autenticación y errores.
+
+## Risks / Trade-offs
+
+- Una membresía cambia durante una sesión → consultar su vigencia y permisos al autorizar cada solicitud de organización.
+- Desfase entre el esquema y el modelo EF Core → revisar juntos las migraciones y ejecutar las pruebas con PostgreSQL real desde una base vacía.
+- Dependencia del entorno de integración → desarrollar y probar sobre PostgreSQL local o Testcontainers mientras el DBA prepara la instancia compartida.
+
+## Migration Plan
+
+1. Revisar el esquema y las migraciones con el DBA y comprobar su aplicación sobre PostgreSQL de pruebas desde cero.
+2. El responsable acordado aplica la migración inicial al entorno de integración antes de desplegar el backend. Usar configuración externa para la conexión y datos sintéticos para la demostración.
+3. Si falla el despliegue inicial, retirar la versión de la aplicación y acordar con el DBA la restauración o corrección del esquema según el estado del entorno. Reservar la recreación de la base para entornos descartables.
