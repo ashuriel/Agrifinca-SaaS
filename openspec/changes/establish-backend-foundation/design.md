@@ -38,6 +38,10 @@ El DBA prepara el esquema y aprovisiona la base compartida. Backend prepara los 
 
 Utilizar rutas REST bajo `/api/v1` y validación nativa de ASP.NET Core. Configurar Problem Details y manejo centralizado de excepciones y respuestas de error, incluidas las generadas por autenticación y autorización. Registrar fallos de forma estructurada con el mismo identificador de correlación de la respuesta. Excluir credenciales y datos de sesión de los logs. Publicar OpenAPI en desarrollo para verificar contratos, requisitos de autenticación y errores.
 
+Publicar primero el [contrato de sesión y selección de organización](../../../docs/openapi/identity-organizations.v1.yaml) para que frontend pueda trabajar en paralelo. El contrato describe la sesión por cookie que ya se prueba en TestHost. Para la integración se propone HTTPS y mismo origen, sujeto al acuerdo de identidad. Los identificadores y roles de las respuestas se exponen como valores de API independientes del esquema físico de PostgreSQL.
+
+Para el primer flujo, habilitar las rutas en el host existente de forma explícita en Development. Usar cuentas, membresías y sesiones de demostración en memoria. El frontend invoca las rutas por HTTPS desde el mismo origen, directamente o mediante su proxy de desarrollo. La persistencia y el proveedor definitivos se validan en las tareas de integración.
+
 ## Risks / Trade-offs
 
 - Una membresía cambia durante una sesión → consultar su vigencia y permisos al autorizar cada solicitud de organización.

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Everfield.Api/Everfield.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Everfield.Api.Tests/Everfield.Api.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,12 +1,12 @@
-# AgriNexo
+# Everfield
 
 ## Ejecutar el backend
 
 Desde la raíz del repositorio, con el SDK de .NET 10 instalado:
 
 ```powershell
-dotnet restore AgriNexo.slnx
-dotnet run --project src/AgriNexo.Api -- --urls http://localhost:5187
+dotnet restore Everfield.slnx
+dotnet run --project src/Everfield.Api -- --urls http://localhost:5187
 ```
 
 El perfil local inicia el backend en Development. El estado está disponible en
@@ -16,25 +16,45 @@ El perfil local inicia el backend en Development. El estado está disponible en
 ## Ejecutar las pruebas
 
 ```powershell
-dotnet test AgriNexo.slnx
+dotnet test Everfield.slnx
 ```
 
 Las pruebas de la infraestructura HTTP usan ASP.NET TestHost. El host y estas
 pruebas pueden ejecutarse antes de que esté disponible PostgreSQL.
 
-## Estado del módulo de identidad
+## Integración local de identidad y organizaciones
 
-El módulo de sesiones por cookie se ejecuta en TestHost con cuentas y
-sesiones de prueba. El host habitual habilitará sus rutas cuando se integre
-un adaptador de cuentas y un almacén revocable de sesiones. La composición
-del módulo registra `AddIdentitySessions`, usa `UseRateLimiter` y mapea
-`MapIdentitySessions`. El entorno que lo exponga necesita HTTPS para las
-cookies seguras.
+El [contrato OpenAPI](docs/openapi/identity-organizations.v1.yaml) incluye los DTO,
+las cookies, el encabezado CSRF y los ejemplos de respuesta. Para probar las seis
+rutas con datos en memoria, ejecutar desde la raíz en PowerShell 7:
 
-El flujo probado obtiene un token en `GET /api/v1/identity/csrf` y lo envía
-en `X-CSRF-Token` al iniciar o cerrar sesión. Después de iniciar sesión, el
-cliente obtiene un token asociado al usuario antes de cerrar sesión. Una
-sesión activa debe cerrarse antes de iniciar otra en el mismo navegador.
+```powershell
+dotnet dev-certs https --trust
+$env:DevelopmentIntegration__Password = Read-Host 'Contraseña local de prueba (12 a 256 caracteres)' -MaskInput
+dotnet run --project src/Everfield.Api --launch-profile integration
+```
+
+La API escucha en `https://localhost:7230`. El frontend usa rutas relativas
+`/api/v1/...` desde el mismo origen. Si el frontend corre en otro puerto,
+configurar su proxy de desarrollo para dirigir esas rutas a la API, conservar
+las cookies y servir el frontend por HTTPS. El documento generado por el host
+está disponible en `https://localhost:7230/openapi/v1.json`.
+
+- `productor.demo` tiene rol `admin` en `org-1` y `member` en `org-2`.
+- `sin-organizaciones.demo` recibe un listado vacío. Consultar `org-1` con
+  esta cuenta devuelve `404`.
+
+Ambas cuentas usan la contraseña local configurada. El cliente consulta
+`GET /api/v1/identity/csrf`, envía el token en `X-CSRF-Token` al hacer
+`POST /api/v1/identity/login`, y después puede consultar la sesión,
+`GET /api/v1/organizations` y `GET /api/v1/organizations/org-1`. El navegador
+gestiona las cookies. Para cerrar sesión, obtener un nuevo token con la sesión
+activa y enviarlo en `POST /api/v1/identity/logout`.
+
+Se requiere Development y una contraseña local configurada para habilitar
+las rutas. Las sesiones se pierden al reiniciar. Después de detener el host,
+quitar la contraseña de la terminal con
+`Remove-Item Env:DevelopmentIntegration__Password`.
 
 ## Diagnosticar errores HTTP
 

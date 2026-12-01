@@ -1,0 +1,215 @@
+openapi: 3.0.3
+info:
+  title: Everfield API de sesión y organizaciones
+  version: 1.0.0
+  description: |
+    Contrato de la primera entrega para frontend. El perfil local integration
+    habilita estas rutas con datos de demostración cuando se configura la
+    contraseña de desarrollo. Las instrucciones están en el README.
+
+    Flujo del navegador por HTTPS y desde el mismo origen:
+    1. Consultar /identity/csrf y conservar el token de la respuesta.
+    2. Enviar el token en X-CSRF-Token al iniciar sesión. El navegador gestiona las cookies HttpOnly.
+    3. Consultar /identity/session y /organizations. Usar el ID seleccionado en /organizations/{organizationId}.
+    4. Solicitar un token CSRF con la sesión activa y enviarlo al cerrar sesión.
+servers:
+  - url: /api/v1
+security:
+  - sessionCookie: []
+paths:
+  /identity/csrf:
+    get:
+      operationId: getCsrfToken
+      summary: Obtener un token CSRF para el estado de sesión actual
+      security: []
+      responses:
+        '200':
+          description: Token para X-CSRF-Token. El servidor establece la cookie CSRF cuando hace falta.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CsrfToken' }
+              example: { token: token-opaco-de-ejemplo }
+  /identity/login:
+    post:
+      operationId: login
+      summary: Iniciar sesión
+      security:
+        - csrfCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+            example: { username: productor.demo, password: clave-de-ejemplo }
+      responses:
+        '204':
+          description: Sesión iniciada. El navegador recibe la cookie de sesión.
+          headers:
+            Set-Cookie:
+              description: Cookie de sesión HttpOnly, Secure y SameSite=Lax.
+              schema: { type: string }
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          description: Credenciales inválidas, incluida una cuenta inexistente o deshabilitada.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+              example: { status: 401, detail: Invalid credentials., traceId: traza-de-ejemplo }
+        '409':
+          description: Ya existe una sesión activa en este navegador.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+        '429':
+          description: Límite temporal de intentos de inicio de sesión.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+  /identity/session:
+    get:
+      operationId: getSession
+      summary: Consultar la sesión actual
+      responses:
+        '200':
+          description: Identidad de la sesión vigente.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+              example: { userId: user-1 }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /identity/logout:
+    post:
+      operationId: logout
+      summary: Cerrar y revocar la sesión actual
+      security:
+        - sessionCookie: []
+          csrfCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Sesión revocada y cookie retirada.
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /organizations:
+    get:
+      operationId: listOrganizations
+      summary: Listar organizaciones disponibles para el usuario
+      responses:
+        '200':
+          description: Organizaciones activas para las cuales el usuario tiene una membresía vigente.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Organization' }
+              examples:
+                withMemberships:
+                  value:
+                    - { id: org-1, name: Finca Los Pinos, role: admin }
+                    - { id: org-2, name: Cooperativa del Valle, role: member }
+                noMemberships:
+                  value: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /organizations/{organizationId}:
+    get:
+      operationId: getOrganization
+      summary: Consultar la organización seleccionada y el rol propio
+      parameters:
+        - name: organizationId
+          in: path
+          required: true
+          description: Identificador opaco devuelto por el listado de organizaciones.
+          schema: { type: string }
+          example: org-1
+      responses:
+        '200':
+          description: Organización activa con membresía vigente. La consulta conserva la sesión sin cambiar su ámbito.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Organization' }
+              example: { id: org-1, name: Finca Los Pinos, role: admin }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: La organización no existe o no está disponible para el usuario.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetails' }
+              example: { status: 404, title: Not Found, traceId: traza-de-ejemplo }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-Everfield.Session
+    csrfCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-Everfield.Csrf
+  parameters:
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Token devuelto por GET /identity/csrf para el usuario actual.
+      schema: { type: string }
+  responses:
+    InvalidRequest:
+      description: Entrada inválida o protección CSRF no satisfecha.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+          example: { status: 400, detail: A valid CSRF token is required., traceId: traza-de-ejemplo }
+    Unauthorized:
+      description: La solicitud requiere una sesión vigente.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetails' }
+          example: { status: 401, title: Unauthorized, traceId: traza-de-ejemplo }
+  schemas:
+    CsrfToken:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 256 }
+        password: { type: string, minLength: 1, maxLength: 256, format: password, writeOnly: true }
+    Session:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string }
+    Organization:
+      type: object
+      required: [id, name, role]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [admin, member] }
+    ProblemDetails:
+      type: object
+      required: [status, traceId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }

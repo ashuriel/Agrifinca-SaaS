@@ -1,6 +1,7 @@
 using System.Diagnostics;
+using Everfield.Api.Modules.Identity;
 
-namespace AgriNexo.Api.Infrastructure;
+namespace Everfield.Api.Infrastructure;
 
 public static class ApiHost
 {
@@ -26,6 +27,11 @@ public static class ApiHost
             };
         });
         builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+        if (builder.Environment.IsDevelopment() &&
+            builder.Configuration["DevelopmentIntegration:Password"] is { Length: > 0 } password)
+        {
+            DevelopmentIntegration.Add(builder.Services, password);
+        }
         return builder;
     }
 
@@ -37,6 +43,14 @@ public static class ApiHost
         if (app.Environment.IsDevelopment())
         {
             app.MapOpenApi();
+            if (app.Services.GetService<DevelopmentIntegration>() is not null)
+            {
+                app.UseAuthentication();
+                app.UseRateLimiter();
+                app.UseAuthorization();
+                app.MapIdentitySessions();
+                DevelopmentIntegration.MapOrganizations(app);
+            }
         }
     }
 }

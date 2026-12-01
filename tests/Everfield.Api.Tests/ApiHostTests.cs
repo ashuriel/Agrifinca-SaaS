@@ -3,14 +3,14 @@ using System.ComponentModel.DataAnnotations;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using AgriNexo.Api.Infrastructure;
+using Everfield.Api.Infrastructure;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace AgriNexo.Api.Tests;
+namespace Everfield.Api.Tests;
 
 public sealed class ApiHostTests
 {

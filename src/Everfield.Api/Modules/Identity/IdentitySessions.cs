@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
-namespace AgriNexo.Api.Modules.Identity;
+namespace Everfield.Api.Modules.Identity;
 
 // The account adapter is responsible for verifying credentials without revealing
 // whether an account exists and returning only enabled accounts.
@@ -19,7 +19,7 @@ public interface IIdentityAccounts
 
 public static class IdentitySessions
 {
-    private const string Scheme = "AgriNexo.Session";
+    private const string Scheme = "Everfield.Session";
     private const string LoginLimit = "identity-login";
 
     // Composition requires IIdentityAccounts and an ITicketStore that revokes
@@ -28,7 +28,7 @@ public static class IdentitySessions
     {
         services.AddAuthentication(Scheme).AddCookie(Scheme, options =>
         {
-            options.Cookie.Name = "__Host-AgriNexo.Session";
+            options.Cookie.Name = "__Host-Everfield.Session";
             options.Cookie.Path = "/";
             options.Cookie.HttpOnly = true;
             options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
@@ -62,7 +62,7 @@ public static class IdentitySessions
         services.AddAntiforgery(options =>
         {
             options.HeaderName = "X-CSRF-Token";
-            options.Cookie.Name = "__Host-AgriNexo.Csrf";
+            options.Cookie.Name = "__Host-Everfield.Csrf";
             options.Cookie.Path = "/";
             options.Cookie.HttpOnly = true;
             options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
@@ -89,13 +89,23 @@ public static class IdentitySessions
         {
             var tokens = antiforgery.GetAndStoreTokens(context);
             return TypedResults.Ok(new CsrfToken(tokens.RequestToken!));
-        }).AllowAnonymous();
+        }).WithName("getCsrfToken").AllowAnonymous();
 
-        group.MapPost("/login", LoginAsync).AllowAnonymous().RequireRateLimiting(LoginLimit);
+        group.MapPost("/login", LoginAsync).WithName("login").AllowAnonymous()
+            .RequireRateLimiting(LoginLimit)
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
         group.MapGet("/session", (HttpContext context) =>
             TypedResults.Ok(new IdentitySession(context.User.FindFirstValue(ClaimTypes.NameIdentifier)!)))
-            .RequireAuthorization();
-        group.MapPost("/logout", LogoutAsync).RequireAuthorization();
+            .WithName("getSession").RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
+        group.MapPost("/logout", LogoutAsync).WithName("logout").RequireAuthorization()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
     }
 
     private static async Task<IResult> LoginAsync(HttpContext context, IAntiforgery antiforgery,

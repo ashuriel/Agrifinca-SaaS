@@ -2,7 +2,7 @@
 
 ## Why
 
-Los módulos funcionales de AgriNexo necesitan una base común para operar con datos de distintas organizaciones sin duplicar controles de acceso ni convenciones de API. La primera semana del MVP establece esa base y permite verificar el aislamiento antes de incorporar operaciones agrícolas.
+Los módulos funcionales de Everfield necesitan una base común para operar con datos de distintas organizaciones sin duplicar controles de acceso ni convenciones de API. La primera semana del MVP establece esa base y permite verificar el aislamiento antes de incorporar operaciones agrícolas.
 
 ## What Changes
 

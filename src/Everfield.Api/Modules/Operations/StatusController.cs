@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 
-namespace AgriNexo.Api.Modules.Operations;
+namespace Everfield.Api.Modules.Operations;
 
 [ApiController]
 [Route("api/v1/status")]

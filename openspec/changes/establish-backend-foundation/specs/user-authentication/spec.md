@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Establecer una identidad personal y una sesión verificable para acceder a las operaciones protegidas de AgriNexo.
+Establecer una identidad personal y una sesión verificable para acceder a las operaciones protegidas de Everfield.
 
 ## ADDED Requirements
 

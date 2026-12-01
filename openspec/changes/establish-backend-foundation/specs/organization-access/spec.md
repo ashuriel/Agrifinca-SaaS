@@ -22,6 +22,14 @@ El backend SHALL permitir la creación de organizaciones a identidades autorizad
 
 El backend SHALL permitir que el usuario consulte y utilice únicamente organizaciones con membresía activa y evalúa los permisos según la membresía de la organización seleccionada para la solicitud.
 
+#### Scenario: Lista para el selector de organizaciones
+- **WHEN** un usuario autenticado consulta sus organizaciones
+- **THEN** la API devuelve las organizaciones activas con membresía vigente y el rol del usuario en cada una, o una lista vacía si no tiene ninguna
+
+#### Scenario: Consulta de la organización seleccionada
+- **WHEN** un usuario autenticado consulta el detalle de una organización mediante su identificador
+- **THEN** la API devuelve el detalle y su rol si tiene una membresía vigente en esa organización activa, o HTTP 404 si la organización no existe o no está disponible para ese usuario
+
 #### Scenario: Distintos roles para una misma identidad
 - **WHEN** un usuario administrador en A y miembro ordinario en B solicita administrar miembros en A y luego en B
 - **THEN** el backend permite la operación en A y devuelve HTTP 403 en B sin aplicar cambios

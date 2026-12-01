@@ -11,6 +11,8 @@
 - [x] 2.1 Backend crea la solución .NET 10, el host ASP.NET Core, el módulo inicial y el proyecto de pruebas xUnit con ASP.NET TestHost. Verificar que `dotnet build` pasa y que el host arranca con configuración local.
 - [x] 2.2 Backend configura validación, Problem Details, manejo de excepciones, correlación y logging estructurado. Verificar HTTP 400 y 500 con pruebas del host y confirmar que el 500 devuelve un detalle genérico y se puede localizar en el log.
 - [x] 2.3 Backend configura OpenAPI bajo las convenciones de la API v1 y documenta cómo ejecutar el host y consultar el contrato. Verificar que el documento se obtiene en desarrollo.
+- [x] 2.4 Backend publica un contrato OpenAPI de sesión y consultas de organización, con ejemplos de éxito y error. Validar el documento y contrastar el contrato de identidad con el código y las pruebas de TestHost.
+- [x] 2.5 Backend habilita el primer flujo de identidad y consulta de organizaciones en Development con datos en memoria y documenta el arranque para frontend. Verificar por HTTPS el inicio, la sesión, el listado, el detalle, el cierre y las respuestas 401 y 404. Verificar que las rutas quedan deshabilitadas sin configuración y en Production.
 
 ## 3. Persistencia e identidad
 

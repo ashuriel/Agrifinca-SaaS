@@ -2,19 +2,80 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using AgriNexo.Api.Infrastructure;
-using AgriNexo.Api.Modules.Identity;
+using Everfield.Api.Infrastructure;
+using Everfield.Api.Modules.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace AgriNexo.Api.Tests;
+namespace Everfield.Api.Tests;
 
 public sealed class IdentitySessionTests
 {
     private const string BasePath = "/api/v1/identity";
+    private const string TestPassword = "test-only-password";
+
+    [Fact]
+    public async Task DevelopmentHostSupportsTheFrontendFlow()
+    {
+        await using var app = await StartIntegrationAsync("Development", TestPassword);
+        using var client = app.GetTestClient();
+        client.BaseAddress = new Uri("https://localhost");
+
+        using var unauthenticated = await client.GetAsync("/api/v1/organizations");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthenticated.StatusCode);
+        Assert.Equal("application/problem+json", unauthenticated.Content.Headers.ContentType?.MediaType);
+
+        var producer = await LoginAsync(client, "productor.demo");
+        using var list = await GetOrganizationsAsync(client, "", producer);
+        var organizations = await list.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Collection(organizations.EnumerateArray(),
+            organization => Assert.Equal("admin", organization.GetProperty("role").GetString()),
+            organization => Assert.Equal("member", organization.GetProperty("role").GetString()));
+        using var detail = await GetOrganizationsAsync(client, "/org-2", producer);
+        Assert.Equal("org-2", (await detail.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString());
+
+        var emptyAccount = await LoginAsync(client, "sin-organizaciones.demo");
+        using var emptyList = await GetOrganizationsAsync(client, "", emptyAccount);
+        Assert.Equal(0, (await emptyList.Content.ReadFromJsonAsync<JsonElement>()).GetArrayLength());
+        using var unavailable = await GetOrganizationsAsync(client, "/org-2", emptyAccount);
+        using var missing = await GetOrganizationsAsync(client, "/missing", emptyAccount);
+        Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
+        Assert.Equal(unavailable.StatusCode, missing.StatusCode);
+        Assert.Equal("application/problem+json", unavailable.Content.Headers.ContentType?.MediaType);
+        Assert.False(string.IsNullOrEmpty((await unavailable.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("traceId").GetString()));
+
+        using var csrf = await SendAsync(client, HttpMethod.Get, "/csrf", producer);
+        var (csrfCookie, token) = await ReadCsrfAsync(csrf);
+        using var logout = await SendAsync(client, HttpMethod.Post, "/logout", producer + "; " + csrfCookie, token);
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+        using var revoked = await GetOrganizationsAsync(client, "", producer);
+        Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
+
+        var openApi = await client.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
+        var paths = openApi.GetProperty("paths");
+        foreach (var path in new[] { "/identity/csrf", "/identity/login", "/identity/session", "/identity/logout",
+                     "/organizations", "/organizations/{organizationId}" })
+        {
+            Assert.True(paths.TryGetProperty("/api/v1" + path, out _), path);
+        }
+    }
+
+    [Theory]
+    [InlineData("Development", null)]
+    [InlineData("Production", TestPassword)]
+    public async Task DemoRoutesRequireDevelopmentAndExplicitConfiguration(string environment, string? password)
+    {
+        await using var app = await StartIntegrationAsync(environment, password);
+        using var client = app.GetTestClient();
+        using var organization = await client.GetAsync("/api/v1/organizations");
+        using var identity = await client.GetAsync(BasePath + "/csrf");
+        Assert.Equal(HttpStatusCode.NotFound, organization.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, identity.StatusCode);
+    }
 
     [Fact]
     public async Task LogoutRevokesPreviouslyIssuedCookie()
@@ -85,17 +146,34 @@ public sealed class IdentitySessionTests
         }
     }
 
-    private static async Task<string> LoginAsync(HttpClient client)
+    private static async Task<string> LoginAsync(HttpClient client, string username = "tester")
     {
         using var csrf = await SendAsync(client, HttpMethod.Get, "/csrf");
         var (cookie, token) = await ReadCsrfAsync(csrf);
         using var response = await SendAsync(client, HttpMethod.Post, "/login", cookie, token,
-            new { username = "tester", password = "test-only-password" });
+            new { username, password = TestPassword });
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var header = Assert.Single(response.Headers.GetValues("Set-Cookie"));
         Assert.Contains("; secure", header, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("; httponly", header, StringComparison.OrdinalIgnoreCase);
         return header.Split(';', 2)[0];
+    }
+
+    private static async Task<HttpResponseMessage> GetOrganizationsAsync(HttpClient client, string path, string cookie)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/organizations" + path);
+        request.Headers.Add("Cookie", cookie);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<WebApplication> StartIntegrationAsync(string environment, string? password)
+    {
+        var builder = ApiHost.CreateBuilder(["--DevelopmentIntegration:Password=" + password], environment);
+        builder.WebHost.UseTestServer();
+        var app = builder.Build();
+        ApiHost.Configure(app);
+        await app.StartAsync();
+        return app;
     }
 
     private static async Task<(string Cookie, string Token)> ReadCsrfAsync(HttpResponseMessage response)
