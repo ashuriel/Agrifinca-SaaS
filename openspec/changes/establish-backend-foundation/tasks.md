@@ -3,8 +3,9 @@
 ## 1. Acuerdos de integración
 
 - [ ] 1.1 Backend y DBA acuerdan entidades, claves, restricciones y estados, y registran quién genera, revisa y aplica las migraciones EF Core. Verificar el acuerdo contra el contrato de persistencia del diseño.
-- [ ] 1.2 Backend confirma con el equipo la opción de identidad y sesión y registra la decisión, el origen de integración y la protección CSRF aplicable.
-- [ ] 1.3 DBA prepara la instancia compartida y entrega los parámetros de conexión por los canales acordados. Verificar la conectividad desde el entorno de integración. El trabajo local puede avanzar en paralelo.
+- [ ] 1.2 Backend confirma con el equipo la opción de identidad y sesión y registra la protección CSRF para el acceso desde el mismo origen de Vercel.
+- [ ] 1.3 DBA prepara Neon de integración y facilita, por el canal de secretos acordado, la configuración pooled para la aplicación y la directa para migraciones, con roles separados. Verificar la conectividad TLS con ambos roles. El trabajo local puede avanzar en paralelo.
+- [ ] 1.4 Backend acuerda con el equipo el alojamiento de ASP.NET Core y registra el destino HTTPS de integración para la reescritura de Vercel. Confirmar que el alojamiento admite .NET 10.
 
 ## 2. Estructura y convenciones de API
 
@@ -16,7 +17,7 @@
 
 ## 3. Persistencia e identidad
 
-- [ ] 3.1 Backend implementa los mapeos EF Core con Npgsql. DBA y Backend revisan la migración inicial conforme al modelo acordado. Verificar con Testcontainers que la migración se aplica sobre PostgreSQL vacío y que la unicidad y las referencias de organización se respetan.
+- [ ] 3.1 Backend implementa los mapeos EF Core con Npgsql. DBA y Backend revisan la migración inicial conforme al modelo acordado. Verificar con Testcontainers que la migración se aplica sobre PostgreSQL vacío y que la unicidad y las referencias de organización se respetan. Preparar la ejecución controlada de esa migración mediante la conexión directa de Neon.
 - [ ] 3.2 Backend implementa autenticación y sesiones y documenta cómo aprovisionar cuentas de prueba. Verificar por API el inicio válido, el rechazo genérico, la expiración, el cierre de sesión y el rechazo posterior con HTTP 401.
 - [ ] 3.3 Backend documenta en OpenAPI las operaciones HTTP de identidad, sus requisitos de autenticación y sus errores. Verificar el contrato generado contra las respuestas de las pruebas.
 
@@ -29,5 +30,6 @@
 
 ## 5. Integración y entrega
 
-- [ ] 5.1 DBA y Backend aplican la migración según el reparto acordado, inician el backend contra la base compartida y confirman que responde con los datos de prueba esperados.
+- [ ] 5.1 DBA y Backend aplican a Neon de integración la migración mediante la conexión directa según el reparto acordado. Desplegar el backend con la conexión pooled y confirmar que responde por HTTPS con los datos de prueba esperados.
 - [ ] 5.2 Backend ejecuta `dotnet test` y realiza la demostración de inicio de sesión, cambio de organización, denegaciones de acceso y validación. Verificar que otra persona puede reproducir el arranque y consultar el contrato OpenAPI siguiendo la documentación.
+- [ ] 5.3 Backend y Frontend configuran la reescritura de `/api/v1/*` en Vercel Preview hacia la API de integración. Verificar desde el navegador la emisión y el envío de cookies, el encabezado CSRF, el flujo de sesión y organizaciones y la ausencia de caché para datos autenticados.
